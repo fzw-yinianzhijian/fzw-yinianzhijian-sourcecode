@@ -1,14 +1,11 @@
 ---
 title: 茶水单
-tags:
-  - Pinned
 createTime: 2025/12/08 00:02:00
 permalink: /blog/Drinks/Daily_tea_list_board/
 cover: /additionfile/Drink_card.png
 coverStyle:
   layout: top
   ratio: 0.48241
-sticky: 99
 ---
 
 

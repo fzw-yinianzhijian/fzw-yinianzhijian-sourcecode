@@ -31,7 +31,6 @@ sticky: 100
 
 ynzj-teahouse@foxmail.com
 
-btw 欢迎友链。
 :::
 
 ![Intro](/additionfile/intro-board.png)
@@ -49,6 +48,10 @@ btw 欢迎友链。
 来吧，聊聊 最近怎么了?
 
 ......
+
+### 最近更新
+
+<RecentPosts />
 
 ### 栏目
 
@@ -75,10 +78,6 @@ btw 欢迎友链。
 
 </LinkCard>
 
-### 最近更新
-
-<RecentPosts />
-
 ### 施工中
 
 #### Tag 导览
@@ -87,7 +86,7 @@ btw 欢迎友链。
 
 | Tag | 这里装些什么 | 可以从这些文章逛起 |
 | --- | --- | --- |
-| [Pinned](/blog/tags/?tag=Pinned) | 公告板和栏目入口，方便刚来的朋友认识茶馆、找到故事。 | 《Intro-Board》《茶水单》 |
+| [Pinned](/blog/tags/?tag=Pinned) | 公告板和栏目入口，方便刚来的朋友认识茶馆、找到故事。 | 《Intro-Board》 |
 | [Monthly](/blog/tags/?tag=Monthly) | 按月装订的茶水单，收集那段时间的日常、随感和回望。 | 《十二月特辑》《一月特辑》《二月特辑》 |
 | [flower](/blog/tags/?tag=flower) | “鲜花”，也就是闲话。比较自由的生活碎念、心情和个人思考，不必有什么正式题目。 | 《临时鲜花》《刻意》《愿，！》 |
 | [OI-journal](/blog/tags/?tag=OI-journal) | 信息学竞赛这段旅程的记录：比赛、集训，以及一路上的热爱、犹豫和告别。 | 《倒数第二场-CTT》《最后一战-CTS》《再满怀热爱的做一点 OI 吧。》 |
