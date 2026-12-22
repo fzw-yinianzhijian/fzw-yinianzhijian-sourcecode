@@ -11,6 +11,7 @@ export default defineNavbarConfig([
   { text: '博客', link: '/blog/' },
   { text: '标签', link: '/blog/tags/' },
   { text: '归档', link: '/blog/archives/' },
+  { text: '写作', link: '/admin/', target: '_self' },
   {
     text: '笔记',
     items: [{ text: '示例', link: '/demo/README.md' }]

@@ -7,19 +7,26 @@
   "author": "fzw-yinianzhijian <605284889@qq.com>",
   "license": "MIT",
   "scripts": {
-    "docs:build": "vuepress build docs --clean-cache --clean-temp",
+    "docs:build": "vuepress build docs --clean-cache --clean-temp && pnpm run admin:build",
     "docs:dev": "vuepress dev docs",
     "docs:dev-clean": "vuepress dev docs --clean-cache --clean-temp",
     "docs:preview": "http-server docs/.vuepress/dist",
-    "vp-update": "pnpm dlx vp-update"
+    "vp-update": "pnpm dlx vp-update",
+    "admin:dev": "vite admin --config admin/vite.config.js",
+    "admin:build": "vite build admin --config admin/vite.config.js"
   },
   "devDependencies": {
+    "@vitejs/plugin-vue": "6.0.2",
     "@vuepress/bundler-vite": "2.0.0-rc.26",
     "http-server": "^14.1.1",
+    "lucide-vue-next": "0.468.0",
+    "markdown-it": "14.1.1",
     "typescript": "^5.9.3",
-    "vue": "^3.5.25",
+    "vite": "7.1.12",
+    "vue": "3.5.25",
     "vuepress": "2.0.0-rc.26",
-    "vuepress-theme-plume": "1.0.0-rc.180"
+    "vuepress-theme-plume": "1.0.0-rc.180",
+    "yaml": "2.8.2"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

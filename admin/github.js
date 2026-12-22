@@ -1,0 +1,195 @@
+import { isImage, publicDir, summarize } from './catalog.js'
+export const repo = 'fzw-yinianzhijian/fzw-yinianzhijian-sourcecode'
+let token = ''
+export function disconnect() {
+  token = ''
+}
+
+async function api(path, body, method = body ? 'POST' : 'GET') {
+  if (!token) throw Error('请先连接 GitHub')
+  const response = await fetch(
+    'https://api.github.com' +
+      (path === '/user' ? path : '/repos/' + repo + path),
+    {
+      method,
+      cache: 'no-store',
+      redirect: 'error',
+      headers: {
+        Authorization: 'Bearer ' + token,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    },
+  )
+  if (!response.ok) {
+    const tips = {
+      401: 'Token 无效或已过期',
+      403: '请检查 Contents 读写权限和 API 限额',
+      404: '请检查仓库授权和 main 分支',
+      409: '仓库已变化，请刷新文章列表',
+      422: '提交冲突或参数无效，请刷新后核对远端版本',
+    }
+    throw Error(
+      'GitHub ' +
+        response.status +
+        ' · ' +
+        (tips[response.status] || '请求失败，请稍后重试'),
+    )
+  }
+  return response.json()
+}
+
+export async function connect(value) {
+  token = value.trim()
+  try {
+    const account = await api('/user')
+    const info = await api('')
+    if (info.full_name !== repo || !account.id || account.id !== info.owner?.id)
+      throw Error('请使用茶馆仓库所有者的 Token。')
+    if (!info.permissions?.push) throw Error('当前账号没有仓库写权限')
+    const data = await catalog()
+    return data
+  } catch (error) {
+    disconnect()
+    throw error
+  }
+}
+
+export async function snapshot() {
+  const head = await api('/commits/main')
+  const base = head.commit.tree.sha
+  const { tree, truncated } = await api('/git/trees/' + base + '?recursive=1')
+  if (truncated) throw Error('文件列表不完整，已停止操作')
+  return {
+    head: head.sha,
+    base,
+    sources: tree.filter(
+      (f) =>
+        f.type === 'blob' &&
+        /^docs\//.test(f.path) &&
+        /\.(md|vue|[tj]s|css|json|html|ya?ml)$/i.test(f.path),
+    ),
+    images: tree
+      .filter((f) => f.type === 'blob' && isImage(f.path))
+      .map((f) => ({ ...f, url: f.path.slice(publicDir.length) })),
+    posts: tree.filter(
+      (f) => f.type === 'blob' && /^docs\/blog\/.+\.md$/.test(f.path),
+    ),
+  }
+}
+
+export async function catalog(previous = { posts: [] }) {
+  const { head, posts, images } = await snapshot()
+  const result = []
+  for (let i = 0; i < posts.length; i += 4) {
+    const batch = await Promise.all(
+      posts.slice(i, i + 4).map(async (post) => {
+        const cached = previous.posts.find(
+          (p) => p.sha === post.sha && p.path === post.path,
+        )
+        const raw = cached?.raw ?? (await readPost(post.sha))
+        return { ...summarize(post, raw, images), raw }
+      }),
+    )
+    result.push(...batch)
+  }
+  return {
+    head,
+    posts: result.sort((a, b) => b.createTime.localeCompare(a.createTime)),
+    images,
+  }
+}
+
+export async function readPost(sha) {
+  const blob = await api('/git/blobs/' + sha)
+  return new TextDecoder().decode(
+    Uint8Array.from(atob(blob.content), (c) => c.charCodeAt(0)),
+  )
+}
+
+function base64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result.split(',')[1])
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
+}
+
+export async function commit(post, content, images = []) {
+  const { head, base, posts } = await snapshot()
+  const current = posts.find((f) => f.path === post.path)
+  if ((current?.sha || '') !== post.sha || (!current && content === null))
+    throw Error(
+      '远端文章已变化，请先备份草稿并重新打开远端文章，避免覆盖他人修改。',
+    )
+  const tree = [
+    {
+      ...entry,
+      path: post.path,
+      ...(content === null ? { sha: null } : { content }),
+    },
+  ]
+  return writeTree(
+    { head, base },
+    tree,
+    images,
+    (content === null ? '删除 ' : '发布 ') + post.path,
+  )
+}
+export async function uploadImages(images) {
+  if (!images.length) throw Error('没有可上传的图片')
+  return writeTree(
+    await snapshot(),
+    [],
+    images,
+    '上传 ' + images.length + ' 张图片',
+  )
+}
+export async function deleteImage(image, library) {
+  const state = await snapshot()
+  if (
+    state.head !== library.head ||
+    !state.images.some((i) => i.path === image.path && i.sha === image.sha)
+  )
+    throw Error('仓库有更新，请刷新后再删除。')
+  if (
+    !/^\/additionfile\/writer\/[a-f0-9-]+\.(png|jpeg|webp|gif)$/i.test(
+      image.url,
+    ) ||
+    image.path !== publicDir + image.url
+  )
+    throw Error('仅允许删除后台上传的图片。')
+  const name = image.url.split('/').pop()
+  for (const source of state.sources) {
+    const raw =
+      library.posts.find((post) => post.sha === source.sha)?.raw ??
+      (await readPost(source.sha))
+    if (raw.includes(name)) throw Error('仍有文件引用此图片：' + source.path)
+  }
+  return writeTree(
+    state,
+    [{ ...entry, path: image.path, sha: null }],
+    [],
+    '删除 ' + image.url,
+  )
+}
+
+const entry = { mode: '100644', type: 'blob' }
+async function writeTree({ head, base }, tree, images, message) {
+  for (const image of images) {
+    const { sha } = await api('/git/blobs', {
+      content: await base64(image.file),
+      encoding: 'base64',
+    })
+    tree.push({ ...entry, path: publicDir + image.url, sha })
+  }
+  const root = await api('/git/trees', { base_tree: base, tree })
+  const result = await api('/git/commits', {
+    message,
+    tree: root.sha,
+    parents: [head],
+  })
+  await api('/git/refs/heads/main', { sha: result.sha, force: false }, 'PATCH')
+  return result.sha
+}
