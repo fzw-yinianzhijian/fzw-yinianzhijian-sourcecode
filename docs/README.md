@@ -1,8 +1,7 @@
 ---
 home: true
 config:
-  -
-    type: banner
+  - type: banner
     banner: /additionfile/background.png
     bannerMask:
       light: 0.1
@@ -12,8 +11,7 @@ config:
       tagline: 茶馆
       text: 对.. 来了坐吧 看看故事
       actions:
-        -
-          text: Enter
+        - text: "Come in "
           link: /blog/
           theme: alt
         # -
