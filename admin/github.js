@@ -1,4 +1,5 @@
 import { isImage, publicDir, summarize } from './catalog.js'
+import { profilePath, homePath, boardPath, siteChanges } from './site.js'
 export const repo = 'fzw-yinianzhijian/fzw-yinianzhijian-sourcecode'
 let token = ''
 class InvalidLogin extends Error {
@@ -86,7 +87,7 @@ export async function snapshot() {
 }
 
 export async function catalog(previous = { posts: [] }) {
-  const { head, posts, images } = await snapshot()
+  const { head, posts, images, sources } = await snapshot()
   const result = []
   for (let i = 0; i < posts.length; i += 4) {
     const batch = await Promise.all(
@@ -100,8 +101,18 @@ export async function catalog(previous = { posts: [] }) {
     )
     result.push(...batch)
   }
+  const siteFiles = {}
+  for (const path of [profilePath, homePath]) {
+    const file = sources.find((f) => f.path === path)
+    if (!file) continue
+    const cached = previous.siteFiles?.[path]
+    const raw = cached?.sha === file.sha ? cached.raw : await readPost(file.sha)
+    siteFiles[path] = { ...file, raw }
+  }
+  siteFiles[boardPath] = result.find((post) => post.path === boardPath)
   return {
     head,
+    siteFiles,
     posts: result.sort((a, b) => b.createTime.localeCompare(a.createTime)),
     images,
   }
@@ -143,6 +154,27 @@ export async function commit(post, content, images = []) {
     images,
     (content === null ? '删除 ' : '发布 ') + post.path,
   )
+}
+export async function publishSite(files, values, images) {
+  const changes = siteChanges(files, values)
+  if (!changes.length) throw Error('没有需要发布的修改。')
+  const state = await snapshot()
+  const tree = changes.map(({ path, sha, content }) => {
+    if (!state.sources.some((f) => f.path === path && f.sha === sha))
+      throw Error(
+        '站点配置或公告板已被修改。请先备份输入的文字，重新同步后再编辑。',
+      )
+    return { ...entry, path, content }
+  })
+  for (const url of [values.avatar, values.banner, values.cover]) {
+    if (
+      url &&
+      !images.some((f) => f.url === url) &&
+      !state.images.some((f) => f.url === url)
+    )
+      throw Error('所选图片已不存在，请重新选择。')
+  }
+  return writeTree(state, tree, images, '更新茶馆站点设置')
 }
 export async function uploadImages(images) {
   if (!images.length) throw Error('没有可上传的图片')

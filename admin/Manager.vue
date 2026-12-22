@@ -16,6 +16,7 @@ import {
 } from 'lucide-vue-next'
 import { articleTitle, tagList } from './frontmatter'
 import { references } from './catalog'
+import { homePath, profilePath } from './site'
 const props = defineProps({
   library: Object,
   saved: Array,
@@ -82,6 +83,14 @@ const rows = computed(() =>
       matches([p.title, p.path, ...p.tags].join(' ')),
   ),
 )
+function siteUses(img) {
+  const names = []
+  if (props.library.siteFiles[profilePath]?.raw.includes(img.url))
+    names.push('个人卡片')
+  if (props.library.siteFiles[homePath]?.raw.includes(img.url))
+    names.push('欢迎页')
+  return names
+}
 function links(url) {
   return all.value.filter((p) => p.images.includes(url))
 }
@@ -89,14 +98,15 @@ const media = computed(() =>
   props.library.images.filter((i) => {
     if (related.value && !related.value.images.includes(i.url)) return false
     const refs = links(i.url)
+    const used = refs.length || siteUses(i).length
     return (
-      matches(i.url + ' ' + refs.map((p) => p.title).join(' ')) &&
+      matches([i.url, ...siteUses(i), ...refs.map((p) => p.title)].join(' ')) &&
       (!filter.value ||
         (filter.value === '有引用'
-          ? refs.length
+          ? used
           : filter.value === '后台上传'
             ? i.url.startsWith('/additionfile/writer/')
-            : !refs.length))
+            : !used))
     )
   }),
 )
@@ -175,7 +185,7 @@ function removeImage() {
           <option value="">全部状态</option>
           <option
             v-for="s in isMedia || related
-              ? ['有引用', '无文章引用', '后台上传']
+              ? ['有引用', '无引用', '后台上传']
               : ['已提交', '草稿', '置顶']"
             :key="s"
           >
@@ -269,7 +279,12 @@ function removeImage() {
               loading="lazy"
               :alt="fileName(img)"
             /><strong>{{ fileName(img) }}</strong>
-            <small>{{ size(img) }} · {{ links(img.url).length }} 篇引用</small>
+            <small
+              >{{ size(img) }} ·
+              {{
+                siteUses(img).join('、') || links(img.url).length + ' 篇引用'
+              }}</small
+            >
           </button>
         </div>
         <p v-if="!media.length" class="empty">没有符合条件的图片</p>
@@ -288,7 +303,9 @@ function removeImage() {
             </div>
             <small>{{ copyStatus }}</small>
             <div class="row">
-              <strong>引用文章 · {{ links(image.url).length }}</strong>
+              <span v-for="name in siteUses(image)" class="tag" :key="name">{{
+                name
+              }}</span><strong>引用文章 · {{ links(image.url).length }}</strong>
             </div>
             <button
               class="reference"
@@ -312,7 +329,9 @@ function removeImage() {
               </button>
               <button
                 v-if="image.url.startsWith('/additionfile/writer/')"
-                :disabled="!!links(image.url).length"
+                :disabled="
+                  !!links(image.url).length || !!siteUses(image).length
+                "
                 @click="removeImage()"
               >
                 <Trash2 />删除

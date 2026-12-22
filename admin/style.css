@@ -1243,3 +1243,11 @@ fieldset {
   padding: 10px 14px;
   border-radius: 4px;
 }
+@media (max-width: 480px) {
+  .backnav {
+    gap: 3px;
+  }
+  .backnav button {
+    padding: 7px 8px;
+  }
+}

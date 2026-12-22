@@ -7,9 +7,12 @@ import {
   commit,
   repo,
   uploadImages,
+  publishSite,
   deleteImage,
 } from './github'
 import Manager from './Manager.vue'
+import SiteSettings from './SiteSettings.vue'
+import { boardPath, profilePath, homePath } from './site.js'
 import { references } from './catalog.js'
 import { ref, computed, watch, toRaw, nextTick, onMounted } from 'vue'
 import MarkdownIt from 'markdown-it'
@@ -105,6 +108,13 @@ const fresh = () => {
   }
 }
 const view = ref('文章管理')
+const siteDirty = ref(false)
+function canLeaveSite() {
+  return !siteDirty.value || confirm('站点设置还没有发布，放弃这次修改？')
+}
+watch(view, () => {
+  siteDirty.value = false
+})
 const folders = computed(() => [
   ...new Set([
     'Articles',
@@ -226,7 +236,7 @@ async function save(manual = false) {
   }
 }
 window.addEventListener('beforeunload', (e) => {
-  if (dirty.value || busy.value) {
+  if (dirty.value || busy.value || siteDirty.value) {
     e.preventDefault()
     e.returnValue = true
   }
@@ -242,7 +252,7 @@ window.addEventListener('keydown', (e) => {
   }
 })
 async function choose(item) {
-  if (await save()) {
+  if (canLeaveSite() && (await save())) {
     if (item?.id !== doc.value.id) load(item)
     view.value = '写作'
     mode.value = '编辑'
@@ -279,6 +289,7 @@ async function run(fn) {
     await fn()
   } catch (e) {
     if (e.invalidLogin) {
+      forgetLogin()
       busy.value = false
       await logout()
       return
@@ -289,9 +300,12 @@ async function run(fn) {
   }
 }
 async function navigate(name) {
-  if (!busy.value && (await save())) view.value = name
+  if (name !== view.value && !busy.value && canLeaveSite() && (await save()))
+    view.value = name
 }
 async function logout() {
+  if (!canLeaveSite()) return
+  siteDirty.value = false
   forgetLogin()
   disconnect()
   if (!(await save())) return
@@ -329,6 +343,25 @@ function newImage(file) {
   }
 }
 const uploads = ref(new Map())
+async function publishSettings(values, images) {
+  const board = library.value.siteFiles[boardPath]
+  if (
+    board &&
+    (board.title !== values.boardTitle || board.cover !== values.cover) &&
+    saved.value.some((d) => d.path === boardPath)
+  ) {
+    throw Error(
+      '公告板有未发布的文章草稿。请先处理草稿，或只修改个人卡片和欢迎页。',
+    )
+  }
+  await publishSite(library.value.siteFiles, values, images)
+  siteDirty.value = false
+  for (const image of images)
+    uploads.value.set(image.url, URL.createObjectURL(image.file))
+  success.value =
+    '站点设置已提交，请等待 GitHub Actions 编译并部署，再刷新网站查看。'
+  await refresh()
+}
 async function upload(files) {
   const images = files.map(newImage)
   if (
@@ -568,7 +601,7 @@ function transfer(e) {
     >
     <nav class="backnav">
       <button
-        v-for="name in ['文章管理', '图片管理', '写作']"
+        v-for="name in ['文章管理', '图片管理', '写作', '站点设置']"
         :key="name"
         @click="navigate(name)"
         :aria-current="view === name ? 'page' : undefined"
@@ -603,8 +636,23 @@ function transfer(e) {
       >
       <button @click="error = success = ''" aria-label="关闭提示"><X /></button>
     </div>
+    <template v-if="view === '站点设置'">
+      <SiteSettings
+        v-if="library.siteFiles[homePath] && library.siteFiles[profilePath]"
+        :key="library.head"
+        :library="library"
+        :busy="busy"
+        :image-url="imageUrl"
+        :new-image="newImage"
+        @dirty="siteDirty = $event"
+        @publish="
+          (values, images) => run(() => publishSettings(values, images))
+        "
+      />
+      <p v-else role="alert">未找到首页或个人卡片配置，请同步源码仓库。</p>
+    </template>
     <Manager
-      v-if="view !== '写作'"
+      v-else-if="view !== '写作'"
       :view="view"
       :library="library"
       :saved="saved"

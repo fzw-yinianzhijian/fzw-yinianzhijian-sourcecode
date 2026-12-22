@@ -13,6 +13,7 @@
 import { defineThemeConfig } from 'vuepress-theme-plume'
 import navbar from './navbar'
 import collections from './collections'
+import profile from './profile.json'
 
 /**
  * @see https://theme-plume.vuejs.press/config/theme/
@@ -49,12 +50,13 @@ export default defineThemeConfig({
    * @see https://theme-plume.vuejs.press/config/theme/#profile
    */
   profile: {
-    avatar: '/additionfile/profile.jpg',
-    name: "YNZJ's teahouse",
-    description: "———上图 不定期 更新———这算是一间茶馆，进来歇歇脚，看看故事吧。[2026-12-21]",
-    circle: true,
-    // location: '',
-    // organization: '',
+    ...profile,
+    // Plume renders the description as HTML. Keep editor input as plain text.
+    description: profile.description
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replace(/\r?\n/g, '<br>'),
   },
 
   navbar,
