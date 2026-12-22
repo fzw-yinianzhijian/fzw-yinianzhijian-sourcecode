@@ -1,3 +1,4 @@
+import { blogRoot, folderProblem, repositoryFolders } from './folders.js'
 import { isImage, publicDir, summarize } from './catalog.js'
 import { profilePath, homePath, boardPath, siteChanges } from './site.js'
 export const repo = 'fzw-yinianzhijian/fzw-yinianzhijian-sourcecode'
@@ -9,7 +10,7 @@ export function disconnect() {
   token = ''
 }
 
-async function api(path, body, method = body ? 'POST' : 'GET') {
+export async function api(path, body, method = body ? 'POST' : 'GET') {
   if (!token) throw Error('请先连接 GitHub')
   const response = await fetch(
     'https://api.github.com' +
@@ -36,12 +37,14 @@ async function api(path, body, method = body ? 'POST' : 'GET') {
       409: '仓库已变化，请刷新文章列表',
       422: '提交冲突或参数无效，请刷新后核对远端版本',
     }
-    throw Error(
+    const error = Error(
       'GitHub ' +
         response.status +
         ' · ' +
         (tips[response.status] || '请求失败，请稍后重试'),
     )
+    error.status = response.status
+    throw error
   }
   return response.json()
 }
@@ -70,6 +73,7 @@ export async function snapshot() {
   if (truncated) throw Error('文件列表不完整，已停止操作')
   return {
     head: head.sha,
+    folders: repositoryFolders(tree),
     base,
     sources: tree.filter(
       (f) =>
@@ -87,7 +91,7 @@ export async function snapshot() {
 }
 
 export async function catalog(previous = { posts: [] }) {
-  const { head, posts, images, sources } = await snapshot()
+  const { head, posts, images, sources, folders } = await snapshot()
   const result = []
   for (let i = 0; i < posts.length; i += 4) {
     const batch = await Promise.all(
@@ -113,6 +117,7 @@ export async function catalog(previous = { posts: [] }) {
   return {
     head,
     siteFiles,
+    folders,
     posts: result.sort((a, b) => b.createTime.localeCompare(a.createTime)),
     images,
   }
@@ -132,6 +137,18 @@ function base64(file) {
     reader.onerror = () => reject(reader.error)
     reader.readAsDataURL(file)
   })
+}
+
+export async function createFolder(folder) {
+  const state = await snapshot()
+  const problem = folderProblem(folder, state.folders)
+  if (problem) throw Error(problem)
+  return writeTree(
+    state,
+    [{ ...entry, path: blogRoot + folder + '/.gitkeep', content: '' }],
+    [],
+    '新建文章目录 ' + folder,
+  )
 }
 
 export async function commit(post, content, images = []) {

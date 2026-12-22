@@ -1,19 +1,24 @@
 <script setup>
 import { drafts } from './storage'
+import { draftBranch } from './backup.js'
 import { forgetLogin } from './session'
 import {
+  api,
   disconnect,
   catalog,
   commit,
+  createFolder,
   repo,
   uploadImages,
   publishSite,
   deleteImage,
 } from './github'
 import Manager from './Manager.vue'
+import NewFolder from './NewFolder.vue'
+import { expandFolders, folderOf, linkFolder } from './folders.js'
 import SiteSettings from './SiteSettings.vue'
 import { boardPath, profilePath, homePath } from './site.js'
-import { references } from './catalog.js'
+import { locationLabel, matchesPublished, references } from './catalog.js'
 import { ref, computed, watch, toRaw, nextTick, onMounted } from 'vue'
 import MarkdownIt from 'markdown-it'
 import {
@@ -30,6 +35,7 @@ import {
 import ArticleSettings from './ArticleSettings.vue'
 import {
   Library,
+  CloudUpload,
   Github,
   Plus,
   Sun,
@@ -91,7 +97,14 @@ const icons = [Heading2, Bold, Italic, Quote, List, CodeXml, Link2]
 const props = defineProps({ initial: Object, cacheWarning: String })
 const library = ref(props.initial)
 const saved = ref([])
-const fresh = () => {
+const backups = draftBranch(api)
+const newDrafts = computed(() => saved.value.filter((d) => !d.path))
+const revisions = computed(() => saved.value.filter((d) => d.path))
+const localTab = ref('新文章草稿')
+const visibleRecords = computed(() =>
+  localTab.value === '修改中' ? revisions.value : newDrafts.value,
+)
+const fresh = (folder = 'Articles') => {
   const options = settings()
   return {
     fallback: draftName(options.createTime, library.value.posts, saved.value),
@@ -99,7 +112,7 @@ const fresh = () => {
     ...options,
     title: '',
     tags: '',
-    folder: 'Articles',
+    folder,
     slug: '',
     body: '',
     images: [],
@@ -115,19 +128,21 @@ function canLeaveSite() {
 watch(view, () => {
   siteDirty.value = false
 })
-const folders = computed(() => [
-  ...new Set([
-    'Articles',
-    'Drinks',
-    'Memory',
-    'Study',
-    ...library.value.posts.map((p) => p.folder),
+const selectedFolder = ref('')
+const folders = computed(() =>
+  expandFolders([
+    ...library.value.folders,
+    ...saved.value.map((d) => d.folder),
+    doc.value.folder,
   ]),
-])
+)
 const presets = computed(() =>
   [...new Set(library.value.posts.flatMap((p) => p.tags))].sort(),
 )
 const doc = ref(fresh())
+watch(folders, (names) => {
+  if (!names.includes(selectedFolder.value)) selectedFolder.value = ''
+})
 const reader = ref(),
   editor = ref(),
   picker = ref(),
@@ -181,6 +196,7 @@ onMounted(async () => {
   try {
     saved.value = (await drafts('getAll')).sort((a, b) => b.time - a.time)
     for (const d of saved.value) {
+      if (d.path) d.folder = folderOf(d.path)
       if (!d.fallback)
         d.fallback = draftName(
           d.createTime || settings().createTime,
@@ -188,22 +204,34 @@ onMounted(async () => {
           saved.value,
         )
     }
-    if (saved.value.length && !dirty.value) load(saved.value[0])
   } catch {
     error.value = '无法访问浏览器存储，请勿关闭尚未备份的内容。'
+    return
   }
+  await run(() => syncBackups(false))
+  if (!error.value && props.cacheWarning) error.value = props.cacheWarning
+  if (saved.value.length && !dirty.value && view.value === '文章管理')
+    load(saved.value[0])
 })
 function load(item = fresh()) {
   clearUrls()
   version++
   doc.value = { ...settings(item.meta), ...structuredClone(toRaw(item)) }
   if (item.path) {
-    doc.value.folder = item.path.split('/')[2]
+    doc.value.folder = folderOf(item.path)
     doc.value.slug = item.path.split('/').pop().slice(0, -3)
   }
   clearTimeout(timer)
   dirty.value = false
-  status.value = item.time ? '已恢复本机草稿' : '草稿仅存本机'
+  status.value = item.backupSha
+    ? locationLabel(item) + ' · 未发布'
+    : item.path
+      ? item.time
+        ? '已恢复本机修改 · 未提交'
+        : '已发表'
+      : item.time
+        ? '已恢复本机草稿'
+        : '草稿仅存本机'
   mode.value = '编辑'
 }
 watch(
@@ -219,19 +247,35 @@ watch(
 )
 async function save(manual = false) {
   clearTimeout(timer)
-  if (!dirty.value && !manual) return true
+  if (!dirty.value && (!manual || doc.value.backupSha)) return true
   const v = version,
     item = structuredClone(toRaw(doc.value))
   item.time = Date.now()
+  if (item.backupSha) item.pending = true
   try {
-    await drafts('put', item)
-    saved.value = [item, ...saved.value.filter((d) => d.id !== item.id)]
+    const unchanged =
+      !item.backupSha &&
+      item.path &&
+      matchesPublished(
+        item,
+        library.value.posts.find((p) => p.path === item.path),
+      )
+    if (unchanged) {
+      // Undoing all edits should also clear the previously autosaved revision.
+      await drafts('delete', item.id)
+      saved.value = saved.value.filter((d) => d.id !== item.id)
+    } else {
+      await storeRecord(item)
+    }
     if (v !== version) return false
     dirty.value = false
-    status.value = '已存本机 · ' + new Date().toLocaleTimeString('zh-CN')
+    status.value = unchanged
+      ? '与已发表版本一致'
+      : (item.path ? '修改中 · 已存本机 · ' : '已存本机 · ') +
+        new Date().toLocaleTimeString('zh-CN')
     return true
   } catch {
-    error.value = '草稿保存失败，请检查浏览器剩余空间并备份正文。'
+    error.value = '本机保存失败，请检查浏览器剩余空间并备份正文。'
     return false
   }
 }
@@ -245,15 +289,16 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) save()
 })
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && mobile.matches) showSettings.value = false
+  if (e.key === 'Escape' && mobile.matches && !dialog.value.open)
+    showSettings.value = false
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
     if (!busy.value && view.value === '写作') save(true)
   }
 })
-async function choose(item) {
+async function choose(item, folder) {
   if (canLeaveSite() && (await save())) {
-    if (item?.id !== doc.value.id) load(item)
+    if (item?.id !== doc.value.id) load(item ?? fresh(folder || 'Articles'))
     view.value = '写作'
     mode.value = '编辑'
     dialog.value.close()
@@ -265,9 +310,104 @@ async function previewDraft(item) {
   await choose(item)
   if (doc.value.id === item.id) mode.value = '预览'
 }
+async function storeRecord(item) {
+  await drafts('put', item)
+  saved.value = [item, ...saved.value.filter((d) => d.id !== item.id)]
+}
+
+async function backup() {
+  if (!(await save())) return
+  const record = saved.value.find((d) => d.id === doc.value.id)
+  if (!record)
+    throw Error(
+      doc.value.path ? '文章还没有修改。' : '请先填写文章或保存草稿。',
+    )
+  if (record.backupSha && !record.pending) {
+    await backups.check(record)
+    dialog.value.close()
+    success.value = '当前版本已存到远端。'
+    return
+  }
+  const item = structuredClone(toRaw(record))
+  item.backupSha = await backups.write(item)
+  item.pending = false
+  await storeRecord(item)
+  const oldMode = mode.value
+  load(item)
+  mode.value = oldMode
+  dialog.value.close()
+  success.value = '草稿已存到 GitHub，博客内容未改变。'
+}
+
+async function syncBackups(interactive) {
+  const state = await backups.snapshot()
+  if (!state.head && saved.value.some((item) => item.backupSha))
+    throw Error('未找到远端草稿分支，已保留本机记录，请检查仓库后再同步。')
+  const byId = new Map(state.entries.map((entry) => [entry.path, entry]))
+  const updates = []
+  let conflicts = 0
+  for (const entry of state.entries) {
+    const local = saved.value.find((d) => d.id === entry.path)
+    if (local?.backupSha === entry.sha) continue
+    if (local && (local.pending || !local.backupSha)) {
+      if (
+        !interactive ||
+        !confirm(
+          '《' +
+            articleTitle(local) +
+            '》在本机和远端都有修改。用远端版本替换本机内容？取消会保留本机版本。',
+        )
+      ) {
+        conflicts++
+        continue
+      }
+    }
+    updates.push(await backups.restore(state, entry))
+  }
+  for (const item of updates) {
+    await storeRecord(item)
+    if (doc.value.id === item.id && !dirty.value) load(item)
+  }
+  for (const item of [...saved.value]) {
+    if (!item.backupSha || byId.has(item.id)) continue
+    if (item.pending) {
+      // A different device removed this backup. Preserve unsynced local edits.
+      const copy = structuredClone(toRaw(item))
+      delete copy.backupSha
+      delete copy.pending
+      await storeRecord(copy)
+      if (doc.value.id === item.id) load(copy)
+    } else await discard(item.id)
+  }
+  saved.value.sort((a, b) => b.time - a.time)
+  if (conflicts)
+    error.value =
+      '有 ' +
+      conflicts +
+      ' 份草稿两端都有修改。已保留本机版本，请先备份正文再点「同步」选择。'
+  else if (interactive)
+    success.value = '已同步文章和 ' + state.entries.length + ' 份远端草稿。'
+}
+
+async function syncAll() {
+  if (!(await save())) return
+  await refresh()
+  await syncBackups(true)
+}
+
 async function remove(item) {
-  if (!confirm('删除这份本机草稿和附图？')) return
+  const message = item.backupSha
+    ? '移除《' +
+      articleTitle(item) +
+      '》的本机记录和远端备份？已发表的文章不变。Git 历史仍会保留公开内容。'
+    : item.path
+      ? '放弃《' +
+        articleTitle(item) +
+        '》的本机修改和未提交附图？线上文章不受影响。'
+      : '删除这份本机草稿和附图？'
+  if (!confirm(message)) return
   if (item.id === doc.value.id && !(await save())) return
+  if (item.backupSha) await backups.write(item, true)
   await discard(item.id)
 }
 async function discard(id) {
@@ -276,6 +416,11 @@ async function discard(id) {
   if (doc.value.id === id) load()
 }
 function show(name) {
+  if (name === '草稿箱')
+    localTab.value =
+      !newDrafts.value.length && revisions.value.length
+        ? '修改中'
+        : '新文章草稿'
   panel.value = name
   error.value = ''
   if (!dialog.value.open) dialog.value.showModal()
@@ -314,6 +459,20 @@ async function logout() {
 async function refresh() {
   library.value = await catalog(library.value)
 }
+async function addFolder(folder, sync) {
+  if (sync) {
+    await createFolder(folder)
+    library.value.folders = expandFolders([...library.value.folders, folder])
+  }
+  if (view.value === '写作') {
+    doc.value.folder = folder
+    await save(true)
+  }
+  selectedFolder.value = folder
+  dialog.value.close()
+  success.value = sync ? '已创建目录 ' + folder + '，等待部署。' : ''
+  if (sync) await refresh()
+}
 async function edit(item) {
   if (item.id) return choose(saved.value.find((d) => d.id === item.id))
   return openPost(item)
@@ -351,7 +510,7 @@ async function publishSettings(values, images) {
     saved.value.some((d) => d.path === boardPath)
   ) {
     throw Error(
-      '公告板有未发布的文章草稿。请先处理草稿，或只修改个人卡片和欢迎页。',
+      '公告板有未提交的本机修改。请先处理修改，或只修改个人卡片和欢迎页。',
     )
   }
   await publishSite(library.value.siteFiles, values, images)
@@ -379,7 +538,7 @@ async function eraseImage(image) {
   if (!(await save())) return
   const local = await drafts('getAll')
   if ([...local, doc.value].some((d) => references(d, [image]).length))
-    throw Error('本机草稿仍在引用此图片。')
+    throw Error('本机草稿或未提交的修改仍在引用此图片。')
   if (
     !confirm(
       '从公开仓库删除 ' +
@@ -434,14 +593,15 @@ async function importFile(e) {
     ...article,
     ...settings(article.meta),
   })
-  const folder = doc.value.permalink.split('/')[2]
-  if (folders.value.includes(folder)) doc.value.folder = folder
+  const folder = linkFolder(doc.value.permalink, folders.value)
+  if (folder) doc.value.folder = folder
   await save(true)
 }
 async function publish() {
   if (!(await save(true))) return
   if (publishError.value) throw Error(publishError.value)
   const d = doc.value
+  if (d.backupSha) await backups.check(d)
   const sha = await commit(
     { path: sourcePath(d), sha: d.sha },
     header(d) + d.body,
@@ -454,7 +614,16 @@ async function publish() {
     '，请等待 GitHub Actions 编译并部署完成，稍后刷新博客即可查看。'
   for (const f of used.value)
     uploads.value.set(f.url, URL.createObjectURL(f.file))
-  await discard(d.id)
+  let cleaned = true
+  if (d.backupSha) {
+    try {
+      await backups.write(d, true)
+    } catch {
+      cleaned = false
+    }
+  }
+  if (cleaned) await discard(d.id)
+  else success.value += ' 远端备份未能清理，已保留本机记录，请同步确认。'
   view.value = '文章管理'
   await refresh()
 }
@@ -574,10 +743,10 @@ function transfer(e) {
         const article = parseArticle(raw)
         view.value = '写作'
         const options = settings(article.meta)
-        const [, blog, folder] = options.permalink.split('/')
+        const folder = linkFolder(options.permalink, folders.value)
         e.preventDefault()
         Object.assign(doc.value, article, options)
-        if (blog === 'blog' && folders.value.includes(folder)) {
+        if (folder) {
           doc.value.folder = folder
         }
         return
@@ -611,7 +780,7 @@ function transfer(e) {
     </nav>
     <div class="spacer"></div>
     <button @click="show('草稿箱')">
-      <Library />草稿箱 <b v-if="saved.length">{{ saved.length }}</b>
+      <Library />草稿箱 <b v-if="newDrafts.length">{{ newDrafts.length }}</b>
     </button>
     <button
       @click="logout"
@@ -624,7 +793,10 @@ function transfer(e) {
       <Moon v-if="dark" /><Sun v-else />
     </button>
   </header>
-  <main>
+  <main :inert="busy && !panel">
+    <div v-if="busy && !panel" class="notice" role="status">
+      正在同步仓库，请稍候…
+    </div>
     <div v-if="(error && !panel) || success" class="notice" role="status">
       {{ error || success }}
       <a
@@ -662,8 +834,10 @@ function transfer(e) {
       :tags="presets"
       :imageUrl="imageUrl"
       @edit="(item) => run(() => edit(item))"
-      @create="choose()"
-      @refresh="run(refresh)"
+      v-model:folder="selectedFolder"
+      @new-folder="show('新建目录')"
+      @create="choose(undefined, selectedFolder)"
+      @refresh="run(syncAll)"
       @preview="previewDraft(saved.find((d) => d.id === $event.id))"
       @remove="(item) => run(() => (item.id ? remove(item) : deletePost(item)))"
       @upload="(files) => run(() => upload(files))"
@@ -672,7 +846,7 @@ function transfer(e) {
     />
     <div v-show="view === '写作'">
       <div class="row actions">
-        <button @click="choose()"><Plus />新建文章</button>
+        <button @click="choose(undefined, doc.folder)"><Plus />新建文章</button>
         <button
           @click="importing.click()"
           title="导入带有头部配置的 Markdown 文件"
@@ -690,7 +864,14 @@ function transfer(e) {
         <div class="spacer"></div>
         <small><Check v-if="!dirty" />{{ status }}</small>
         <button class="outline" @click="save(true)" title="⌘ / Ctrl + S">
-          <Save />保存草稿
+          <Save />{{ doc.path ? '保存修改' : '保存草稿' }}
+        </button>
+        <button
+          class="outline remote-save"
+          :disabled="busy"
+          @click="show('存到远端')"
+        >
+          <CloudUpload />存到远端
         </button>
         <button class="primary" @click="show('发布文章')"><Send />发布</button>
       </div>
@@ -819,7 +1000,9 @@ function transfer(e) {
             ><small><Images />{{ used.length }} 张新图</small>
             <div class="spacer"></div>
             <small>{{
-              mode === '预览' ? '基础 Markdown 预览' : '草稿仅保存在此浏览器'
+              mode === '预览'
+                ? '基础 Markdown 预览'
+                : '自动保存到本机，点「发布」才会上线'
             }}</small>
           </footer>
         </section>
@@ -832,6 +1015,8 @@ function transfer(e) {
         <ArticleSettings
           :folders="folders"
           :presets="presets"
+          :posts="[...saved.filter((d) => d.id !== doc.id), ...library.posts]"
+          @new-folder="show('新建目录')"
           @close="showSettings = false"
           v-show="showSettings"
           :key="doc.id"
@@ -855,21 +1040,59 @@ function transfer(e) {
     <p v-if="error" role="alert">{{ error }}</p>
     <fieldset :disabled="busy">
       <template v-if="panel === '草稿箱'">
-        <p>草稿和附图保存在此浏览器，未加密。清除网站数据会删除草稿。</p>
-        <p v-if="!saved.length">还没有草稿</p>
-        <div class="row item" v-for="d in saved" :key="d.id">
+        <div class="row local-tabs">
+          <button
+            v-for="tab in ['新文章草稿', '修改中']"
+            :key="tab"
+            :aria-pressed="localTab === tab"
+            @click="localTab = tab"
+          >
+            {{ tab }} ·
+            {{ tab === '修改中' ? revisions.length : newDrafts.length }}
+          </button>
+        </div>
+        <p class="storage-hint">
+          本机副本未加密，没有固定期限，正常关闭后仍可恢复。清除网站数据会删除本机记录。登录或点「同步」时自动读取远端备份。
+        </p>
+        <p v-if="!visibleRecords.length">
+          {{ localTab === '修改中' ? '没有未提交的修改' : '还没有新文章草稿' }}
+        </p>
+        <div class="row item" v-for="d in visibleRecords" :key="d.id">
           <button class="name" @click="choose(d)">
             {{ articleTitle(d) }}<br /><small>{{
-              new Date(d.time).toLocaleString()
+              locationLabel(d) + ' · ' + new Date(d.time).toLocaleString()
             }}</small></button
           ><button @click="previewDraft(d)">预览</button
-          ><button @click="run(() => remove(d))">删除</button>
+          ><button @click="run(() => remove(d))">
+            {{ d.path ? '放弃修改' : '删除' }}
+          </button>
         </div>
       </template>
+      <form v-if="panel === '存到远端'" @submit.prevent="run(backup)">
+        <p>
+          保存正文、文章设置和
+          {{ doc.images.length }} 张新附图。换设备登录后，可以继续编辑或预览。
+        </p>
+        <p class="deploy-hint">
+          草稿会写入公开源码仓库的 blog-drafts 分支，在 GitHub
+          上可见。不会发布到博客，已发表的原文保持不变。
+        </p>
+        <button class="primary"><CloudUpload />确认保存到远端</button>
+      </form>
+      <NewFolder
+        v-if="panel === '新建目录'"
+        :folders="folders"
+        :parent="view === '写作' ? '' : selectedFolder"
+        :writing="view === '写作'"
+        @create="(folder, sync) => run(() => addFolder(folder, sync))"
+      />
       <form v-if="panel === '发布文章'" @submit.prevent="run(publish)">
         <p>
           正文和 {{ used.length }} 张新图将公开提交到源码仓库
           main，请勿发布私密内容。
+        </p>
+        <p v-if="doc.backupSha">
+          发布成功后会移除当前远端备份，Git 历史仍会保留公开内容。
         </p>
         <small>文件：{{ sourcePath(doc) }}</small>
         <small>网址：{{ permalink(doc) }}</small>

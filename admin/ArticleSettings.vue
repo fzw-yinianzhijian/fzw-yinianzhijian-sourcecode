@@ -3,6 +3,8 @@ import { computed, ref } from 'vue'
 import {
   SlidersHorizontal,
   Folder,
+  FolderPlus,
+  FolderTree as TreeIcon,
   Tags,
   Pin,
   CalendarDays,
@@ -17,13 +19,16 @@ import {
 } from 'lucide-vue-next'
 import { header, tagList, fileStem, permalink } from './frontmatter.js'
 
+import FolderTree from './FolderTree.vue'
+
 const doc = defineModel({ required: true })
 const props = defineProps({
   imageUrl: Function,
   presets: Array,
   folders: Array,
+  posts: Array,
 })
-const emit = defineEmits(['cover', 'close'])
+const emit = defineEmits(['cover', 'close', 'newFolder'])
 const tags = computed(() => tagList(doc.value.tags))
 
 const customTag = ref(''),
@@ -83,12 +88,26 @@ function chooseCover(url) {
       </button>
     </h2>
     <div class="group">
-      <label class="line"
-        ><Folder />文章目录
-        <select v-model="doc.folder" :disabled="!!doc.sha">
-          <option v-for="f in folders" :key="f">{{ f }}</option>
-        </select>
-      </label>
+      <div class="line">
+        <Folder /><label for="article-folder">文章目录</label>
+        <small v-if="doc.sha">已发布 · 保留原目录</small>
+        <button v-else class="accent" @click="emit('newFolder')">
+          <FolderPlus />新建目录
+        </button>
+      </div>
+      <select id="article-folder" v-model="doc.folder" :disabled="!!doc.sha">
+        <option v-for="f in folders" :key="f" :value="f">{{ f }}</option>
+      </select>
+      <details class="folder-preview">
+        <summary><TreeIcon />目录预览<ChevronDown /></summary>
+        <FolderTree
+          :folders="folders"
+          :files="posts"
+          :current="doc"
+          :selected="doc.folder"
+          @select="doc.folder = $event"
+        />
+      </details>
       <div class="address">
         <div class="line">
           <FileCode2 /><label for="slug">文件名</label>

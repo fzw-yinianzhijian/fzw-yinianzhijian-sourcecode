@@ -1,4 +1,5 @@
 import { parseDocument } from 'yaml'
+import { folderProblem } from './folders.js'
 
 export function localTime() {
   return new Date()
@@ -124,6 +125,10 @@ export function header(d) {
 
 export function validate(d, posts = []) {
   if (!d.body.trim()) return '请先填写正文。'
+  if (!d.sha) {
+    const problem = folderProblem(d.folder)
+    if (problem) return problem
+  }
   const others = posts.filter((post) => post.path !== d.path)
   if (others.some((post) => post.path === sourcePath(d)))
     return '同目录下已有同名文件，请修改文件名或目录。'
