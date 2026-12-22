@@ -1,6 +1,9 @@
 import { isImage, publicDir, summarize } from './catalog.js'
 export const repo = 'fzw-yinianzhijian/fzw-yinianzhijian-sourcecode'
 let token = ''
+class InvalidLogin extends Error {
+  invalidLogin = true
+}
 export function disconnect() {
   token = ''
 }
@@ -22,8 +25,11 @@ async function api(path, body, method = body ? 'POST' : 'GET') {
     },
   )
   if (!response.ok) {
+    if (response.status === 401) {
+      disconnect()
+      throw new InvalidLogin('Token 无效或已过期，请重新登录。')
+    }
     const tips = {
-      401: 'Token 无效或已过期',
       403: '请检查 Contents 读写权限和 API 限额',
       404: '请检查仓库授权和 main 分支',
       409: '仓库已变化，请刷新文章列表',
@@ -45,8 +51,9 @@ export async function connect(value) {
     const account = await api('/user')
     const info = await api('')
     if (info.full_name !== repo || !account.id || account.id !== info.owner?.id)
-      throw Error('请使用茶馆仓库所有者的 Token。')
-    if (!info.permissions?.push) throw Error('当前账号没有仓库写权限')
+      throw new InvalidLogin('请使用茶馆仓库所有者的 Token。')
+    if (!info.permissions?.push)
+      throw new InvalidLogin('当前账号没有仓库写权限')
     const data = await catalog()
     return data
   } catch (error) {

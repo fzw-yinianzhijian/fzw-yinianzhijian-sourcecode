@@ -1,5 +1,6 @@
 <script setup>
 import { drafts } from './storage'
+import { forgetLogin } from './session'
 import {
   disconnect,
   catalog,
@@ -84,7 +85,7 @@ const modes = [
 ]
 const icons = [Heading2, Bold, Italic, Quote, List, CodeXml, Link2]
 
-const props = defineProps({ initial: Object })
+const props = defineProps({ initial: Object, cacheWarning: String })
 const library = ref(props.initial)
 const saved = ref([])
 const fresh = () => {
@@ -125,7 +126,7 @@ const reader = ref(),
 const busy = ref(false),
   dirty = ref(false),
   status = ref('草稿仅存本机'),
-  error = ref(''),
+  error = ref(props.cacheWarning || ''),
   success = ref('')
 const mode = ref('编辑')
 const mobile = matchMedia('(max-width: 820px)')
@@ -277,6 +278,11 @@ async function run(fn) {
   try {
     await fn()
   } catch (e) {
+    if (e.invalidLogin) {
+      busy.value = false
+      await logout()
+      return
+    }
     error.value = e.message || '操作失败，请检查网络和仓库状态'
   } finally {
     busy.value = false
@@ -286,8 +292,9 @@ async function navigate(name) {
   if (!busy.value && (await save())) view.value = name
 }
 async function logout() {
-  if (!(await save())) return
+  forgetLogin()
   disconnect()
+  if (!(await save())) return
   location.reload()
 }
 async function refresh() {
@@ -573,7 +580,11 @@ function transfer(e) {
     <button @click="show('草稿箱')">
       <Library />草稿箱 <b v-if="saved.length">{{ saved.length }}</b>
     </button>
-    <button @click="logout" :disabled="busy" title="退出后台并清除本次连接">
+    <button
+      @click="logout"
+      :disabled="busy"
+      title="退出并清除此标签页保存的登录信息"
+    >
       <Github />退出
     </button>
     <button class="theme" @click="toggleTheme" aria-label="切换深浅色">

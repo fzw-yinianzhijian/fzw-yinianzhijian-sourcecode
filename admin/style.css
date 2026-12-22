@@ -910,6 +910,23 @@ fieldset {
   font-weight: 600;
   margin: 20px 0 8px;
 }
+.signin .remember {
+  font-weight: 400;
+  margin-top: 14px;
+  cursor: pointer;
+}
+.signin .remember input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--brand);
+}
+.signin .restoring {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 24px 0 10px;
+}
 .signin input[type='password'] {
   padding: 11px 12px;
 }
