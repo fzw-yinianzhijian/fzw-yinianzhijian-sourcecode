@@ -227,7 +227,7 @@ async function publish() {
           <label v-if="library.siteFiles[boardPath]"
             >公告板标题<input v-model="form.boardTitle"
           /></label>
-          <small v-else>未找到置顶文章 Intro.md，无法修改公告板。</small>
+          <small v-else>未找到置顶公告板文章，无法修改公告板。</small>
           <label>右侧卡片名称<input v-model="form.name" /></label>
           <label
             >个人简介<textarea

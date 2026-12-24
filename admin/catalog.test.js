@@ -66,3 +66,15 @@ test('unchanged documents have no local edit, and remote changes never erase pen
     '修改中',
   )
 })
+
+test('path-only revisions keep their identity and survive autosave', () => {
+  const original = { ...local, slug: '原文' }
+  assert.equal(matchesPublished(original, post), true)
+  for (const change of [{ folder: 'Study' }, { slug: '新名字' }]) {
+    const edited = { ...original, ...change }
+    assert.equal(matchesPublished(edited, post), false)
+    const rows = articleRows([edited], library)
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].original.path, local.path)
+  }
+})

@@ -43,7 +43,11 @@ export function siteChanges(files, values) {
   const changes = []
   const changed = (key) => before[key] !== values[key]
   function add(path, content) {
-    changes.push({ path, sha: files[path].sha, content })
+    changes.push({
+      path: files[path].path || path,
+      sha: files[path].sha,
+      content,
+    })
   }
   const profileKeys = ['avatar', 'name', 'description', 'circle']
   if (profileKeys.some(changed)) {

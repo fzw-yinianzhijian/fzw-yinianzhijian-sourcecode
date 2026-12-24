@@ -79,7 +79,10 @@ export function articleTitle(d) {
 }
 
 export function sourcePath(d) {
-  return d.path || 'docs/blog/' + d.folder + '/' + fileStem(d) + '.md'
+  // path and sha always identify the version we opened. Only the editable
+  // fields determine where the next revision will be written.
+  if (d.path && d.slug === undefined) return d.path
+  return 'docs/blog/' + d.folder + '/' + fileStem(d) + '.md'
 }
 
 export function autoLink(d) {
@@ -123,24 +126,29 @@ export function header(d) {
   return '---\n' + meta.toString() + '---\n'
 }
 
+export function samePath(a, b) {
+  return a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase()
+}
+
 export function validate(d, posts = []) {
   if (!d.body.trim()) return '请先填写正文。'
-  if (!d.sha) {
+  if (!d.path || sourcePath(d) !== d.path) {
     const problem = folderProblem(d.folder)
     if (problem) return problem
   }
   const others = posts.filter((post) => post.path !== d.path)
-  if (others.some((post) => post.path === sourcePath(d)))
+  if (others.some((post) => samePath(post.path, sourcePath(d))))
     return '同目录下已有同名文件，请修改文件名或目录。'
   if (others.some((post) => post.permalink === permalink(d)))
     return '该固定链接已被其他文章使用，请修改链接。'
   if (
-    !d.sha &&
     d.slug &&
+    sourcePath(d) !== d.path &&
     (!/^[\p{L}\p{M}\p{N}_-]+$/u.test(d.slug) ||
+      new TextEncoder().encode(d.slug).length > 252 ||
       /^(readme|index)$/i.test(d.slug))
   )
-    return '文件名请使用中文、字母、数字、下划线或短横线，不能使用 index 和 README。'
+    return '文件名请使用中文、字母、数字、下划线或短横线，不能使用 index 和 README，长度限 252 字节。'
   if (
     d.permalink &&
     (!/^\/(?:[^/\\?#\s]+\/)+$/.test(d.permalink) ||

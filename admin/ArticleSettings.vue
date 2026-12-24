@@ -17,7 +17,13 @@ import {
   FileCode2,
   Plus,
 } from 'lucide-vue-next'
-import { header, tagList, fileStem, permalink } from './frontmatter.js'
+import {
+  header,
+  tagList,
+  fileStem,
+  permalink,
+  sourcePath,
+} from './frontmatter.js'
 
 import FolderTree from './FolderTree.vue'
 
@@ -90,12 +96,11 @@ function chooseCover(url) {
     <div class="group">
       <div class="line">
         <Folder /><label for="article-folder">文章目录</label>
-        <small v-if="doc.sha">已发布 · 保留原目录</small>
-        <button v-else class="accent" @click="emit('newFolder')">
+        <button class="accent" @click="emit('newFolder')">
           <FolderPlus />新建目录
         </button>
       </div>
-      <select id="article-folder" v-model="doc.folder" :disabled="!!doc.sha">
+      <select id="article-folder" v-model="doc.folder">
         <option v-for="f in folders" :key="f" :value="f">{{ f }}</option>
       </select>
       <details class="folder-preview">
@@ -111,8 +116,7 @@ function chooseCover(url) {
       <div class="address">
         <div class="line">
           <FileCode2 /><label for="slug">文件名</label>
-          <small v-if="doc.sha">已发布 · 保留原名</small>
-          <button v-else-if="doc.slug" class="accent" @click="doc.slug = ''">
+          <button v-if="doc.slug" class="accent" @click="doc.slug = ''">
             恢复自动
           </button>
           <small v-else>随标题生成</small>
@@ -121,17 +125,23 @@ function chooseCover(url) {
           <input
             id="slug"
             :value="fileStem(doc)"
-            :readonly="!!doc.sha"
             @input="doc.slug = $event.target.value.trim()"
             @focus="$event.target.select()"
             aria-describedby="slug-info"
           />
           <span>.md</span>
         </div>
-        <small id="slug-info"
-          >源码仓库中的 Markdown 文件，保存在 docs/blog/{{ doc.folder }}/
-          下。</small
+        <small id="slug-info">源码位置 · {{ sourcePath(doc) }}</small>
+        <small
+          v-if="doc.path && sourcePath(doc) !== doc.path"
+          class="move-note"
         >
+          发布时将从 {{ doc.path }} 移到这里。{{
+            doc.permalink
+              ? '固定链接保持当前填写的值。'
+              : '自动生成的链接也会变化。'
+          }}
+        </small>
       </div>
       <div class="address">
         <div class="line">

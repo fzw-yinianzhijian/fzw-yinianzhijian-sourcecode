@@ -1,3 +1,5 @@
+import { parseDocument } from 'yaml'
+import { samePath, parseArticle } from './frontmatter.js'
 import { blogRoot, folderProblem, repositoryFolders } from './folders.js'
 import { isImage, publicDir, summarize } from './catalog.js'
 import { profilePath, homePath, boardPath, siteChanges } from './site.js'
@@ -74,6 +76,9 @@ export async function snapshot() {
   return {
     head: head.sha,
     folders: repositoryFolders(tree),
+    blogPaths: tree
+      .filter((f) => f.path.startsWith(blogRoot))
+      .map((f) => f.path),
     base,
     sources: tree.filter(
       (f) =>
@@ -113,7 +118,11 @@ export async function catalog(previous = { posts: [] }) {
     const raw = cached?.sha === file.sha ? cached.raw : await readPost(file.sha)
     siteFiles[path] = { ...file, raw }
   }
-  siteFiles[boardPath] = result.find((post) => post.path === boardPath)
+  // A moved Intro keeps its role even if the owner changes its permalink too.
+  siteFiles[boardPath] =
+    result.find((post) => post.board) ??
+    result.find((post) => post.path === boardPath) ??
+    result.find((post) => post.permalink === '/blog/Intro/')
   return {
     head,
     siteFiles,
@@ -152,13 +161,40 @@ export async function createFolder(folder) {
 }
 
 export async function commit(post, content, images = []) {
-  const { head, base, posts } = await snapshot()
-  const current = posts.find((f) => f.path === post.path)
+  if (
+    !/^docs\/blog\/.+\.md$/.test(post.path) ||
+    post.path
+      .split('/')
+      .some(
+        (part) => !part || part === '..' || part === '.' || part.includes('\\'),
+      )
+  )
+    throw Error('文章路径无效。')
+  const { head, base, posts, blogPaths } = await snapshot()
+  const original = post.originalPath || post.path
+  const current = posts.find((f) => f.path === original)
   if ((current?.sha || '') !== post.sha || (!current && content === null))
     throw Error(
       '远端文章已变化，请先备份草稿并重新打开远端文章，避免覆盖他人修改。',
     )
+  const moving = original !== post.path
+  if (
+    content !== null &&
+    blogPaths.some(
+      (path) => path !== current?.path && samePath(path, post.path),
+    )
+  )
+    throw Error('目标位置已有同名文件，请同步并更改目录或文件名。')
+  if (moving && (!current || content === null))
+    throw Error('无法移动，请先重新打开原文。')
+  if (moving && post.board) {
+    const article = parseArticle(content)
+    const meta = parseDocument(article.meta)
+    meta.set('teahouseBoard', true)
+    content = '---\n' + meta.toString() + '---\n' + article.body
+  }
   const tree = [
+    ...(moving ? [{ ...entry, path: original, sha: null }] : []),
     {
       ...entry,
       path: post.path,
@@ -169,7 +205,11 @@ export async function commit(post, content, images = []) {
     { head, base },
     tree,
     images,
-    (content === null ? '删除 ' : '发布 ') + post.path,
+    (moving
+      ? '移动 ' + original + ' → '
+      : content === null
+        ? '删除 '
+        : '发布 ') + post.path,
   )
 }
 export async function publishSite(files, values, images) {

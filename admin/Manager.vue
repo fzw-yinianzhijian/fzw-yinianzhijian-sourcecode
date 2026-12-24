@@ -84,7 +84,11 @@ const rows = computed(() =>
           : recordState(p) === filter.value)) &&
       inFolder(p.folder, folder.value) &&
       (!tag.value || p.tags.includes(tag.value)) &&
-      matches([p.title, p.original?.title, sourcePath(p), ...p.tags].join(' ')),
+      matches(
+        [p.title, p.original?.title, p.path, sourcePath(p), ...p.tags].join(
+          ' ',
+        ),
+      ),
   ),
 )
 function siteUses(img) {
@@ -306,7 +310,9 @@ function removeImage() {
                 rel="noopener"
                 ><ExternalLink />查看</a
               >
-              <button v-else @click="emit('preview', p)">预览</button>
+              <button @click="emit('preview', p)" title="分屏编辑与预览">
+                预览
+              </button>
               <button class="accent" @click="emit('edit', p)">
                 <FilePenLine />{{ p.id && p.path ? '继续编辑' : '编辑' }}
               </button>

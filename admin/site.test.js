@@ -71,3 +71,11 @@ test('board retains date, links, pinned status and content except its paired ill
     '![Intro](/new%20image.png)\n![Other](/old.png)\n<RecentPosts />',
   )
 })
+
+test('homepage settings update a moved board in its new location', () => {
+  const path = 'docs/blog/Archive/Welcome.md'
+  const moved = { ...files, [boardPath]: { ...files[boardPath], path } }
+  const [change] = siteChanges(moved, { ...original, boardTitle: '新公告' })
+  assert.equal(change.path, path)
+  assert.equal(change.sha, files[boardPath].sha)
+})

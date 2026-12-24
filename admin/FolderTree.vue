@@ -34,7 +34,6 @@ function toggle(folder) {
   else expanded.value.add(folder)
 }
 function select(folder) {
-  if (props.current?.sha) return toggle(folder)
   expanded.value.add(folder)
   emit('select', folder)
 }

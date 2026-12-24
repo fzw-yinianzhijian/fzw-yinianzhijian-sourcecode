@@ -1,5 +1,11 @@
 import { folderOf } from './folders.js'
-import { articleTitle, parseArticle, settings, tagList } from './frontmatter.js'
+import {
+  articleTitle,
+  parseArticle,
+  settings,
+  sourcePath,
+  tagList,
+} from './frontmatter.js'
 
 export const publicDir = 'docs/.vuepress/public'
 export function isImage(path) {
@@ -23,6 +29,7 @@ export function summarize(file, source, images) {
   const { cover, createTime, permalink, pinned } = settings(article.meta)
   return {
     ...file,
+    board: /^teahouseBoard: true$/m.test(article.meta),
     title: article.title,
     tags: tagList(article.tags),
     folder: folderOf(file.path),
@@ -73,6 +80,7 @@ export function matchesPublished(item, post) {
     !post ||
     !item.path ||
     item.path !== post.path ||
+    sourcePath(item) !== item.path ||
     item.sha !== post.sha ||
     item.images.length
   )

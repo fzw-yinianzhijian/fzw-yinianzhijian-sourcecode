@@ -1,5 +1,5 @@
 import { header, parseArticle } from './frontmatter.js'
-import { folderProblem, folderOf } from './folders.js'
+import { folderProblem } from './folders.js'
 
 const ref = 'heads/blog-drafts'
 const marker = 'README.md'
@@ -62,7 +62,7 @@ export function draftBranch(api) {
       !Array.isArray(doc.images) ||
       (doc.path
         ? !/^docs\/blog\/.+\.md$/.test(doc.path) ||
-          folderOf(doc.path) !== doc.folder ||
+          /\/(?:\.|\.\.)\//.test(doc.path) ||
           !doc.sha
         : doc.sha)
     )

@@ -19,8 +19,15 @@ import { expandFolders, folderOf, linkFolder } from './folders.js'
 import SiteSettings from './SiteSettings.vue'
 import { boardPath, profilePath, homePath } from './site.js'
 import { locationLabel, matchesPublished, references } from './catalog.js'
-import { ref, computed, watch, toRaw, nextTick, onMounted } from 'vue'
-import MarkdownIt from 'markdown-it'
+import {
+  ref,
+  computed,
+  watch,
+  toRaw,
+  nextTick,
+  onMounted,
+  defineAsyncComponent,
+} from 'vue'
 import {
   parseArticle,
   draftName,
@@ -28,7 +35,6 @@ import {
   sourcePath,
   permalink,
   settings,
-  tagList,
   header,
   validate,
 } from './frontmatter.js'
@@ -56,14 +62,15 @@ import {
   UploadCloud,
   SlidersHorizontal,
   X,
-  CalendarDays,
-  Folder,
   Check,
   FileUp,
   Images,
   PanelRightClose,
 } from 'lucide-vue-next'
 
+const ArticlePreview = defineAsyncComponent(
+  () => import('./ArticlePreview.vue'),
+)
 const appearance = localStorage.getItem('vuepress-theme-appearance')
 const dark = ref(
   appearance === 'dark' ||
@@ -89,7 +96,7 @@ const showSettings = ref(innerWidth > 820),
   dragging = ref(false)
 const modes = [
   ['编辑', FilePenLine],
-  ['分栏', Columns2],
+  ['分屏', Columns2],
   ['预览', Eye],
 ]
 const icons = [Heading2, Bold, Italic, Quote, List, CodeXml, Link2]
@@ -158,11 +165,9 @@ const mobile = matchMedia('(max-width: 820px)')
 mobile.addEventListener('change', (e) => {
   if (e.matches) {
     showSettings.value = false
-    if (mode.value === '分栏') mode.value = '编辑'
   }
 })
 const publishError = computed(() => validate(doc.value, library.value.posts))
-const md = new MarkdownIt({ html: false, breaks: true })
 const urls = new Map()
 function clearUrls() {
   for (const url of urls.values()) URL.revokeObjectURL(url)
@@ -174,17 +179,6 @@ function imageUrl(src) {
   if (!urls.has(src)) urls.set(src, URL.createObjectURL(image.file))
   return urls.get(src)
 }
-md.renderer.rules.image = (tokens, i, options, env, self) => {
-  const t = tokens[i],
-    src = t.attrGet('src')
-  if (!src.startsWith('/') || src.startsWith('//')) {
-    return md.utils.escapeHtml('[外部图片 · ' + t.content + ']')
-  }
-  t.attrSet('src', imageUrl(src))
-  t.attrSet('alt', t.content)
-  return self.renderToken(tokens, i, options)
-}
-const preview = computed(() => md.render(doc.value.body))
 const used = computed(() =>
   doc.value.images.filter(
     (f) => doc.value.body.includes(f.url) || doc.value.cover === f.url,
@@ -196,7 +190,7 @@ onMounted(async () => {
   try {
     saved.value = (await drafts('getAll')).sort((a, b) => b.time - a.time)
     for (const d of saved.value) {
-      if (d.path) d.folder = folderOf(d.path)
+      if (d.path) d.folder ??= folderOf(d.path)
       if (!d.fallback)
         d.fallback = draftName(
           d.createTime || settings().createTime,
@@ -218,8 +212,8 @@ function load(item = fresh()) {
   version++
   doc.value = { ...settings(item.meta), ...structuredClone(toRaw(item)) }
   if (item.path) {
-    doc.value.folder = folderOf(item.path)
-    doc.value.slug = item.path.split('/').pop().slice(0, -3)
+    doc.value.folder ??= folderOf(item.path)
+    doc.value.slug ??= item.path.split('/').pop().slice(0, -3)
   }
   clearTimeout(timer)
   dirty.value = false
@@ -308,7 +302,7 @@ async function choose(item, folder) {
 }
 async function previewDraft(item) {
   await choose(item)
-  if (doc.value.id === item.id) mode.value = '预览'
+  if (doc.value.id === item.id) setMode('分屏')
 }
 async function storeRecord(item) {
   await drafts('put', item)
@@ -507,7 +501,7 @@ async function publishSettings(values, images) {
   if (
     board &&
     (board.title !== values.boardTitle || board.cover !== values.cover) &&
-    saved.value.some((d) => d.path === boardPath)
+    saved.value.some((d) => d.path === board.path)
   ) {
     throw Error(
       '公告板有未提交的本机修改。请先处理修改，或只修改个人卡片和欢迎页。',
@@ -574,6 +568,8 @@ async function openPost(post) {
   load({
     ...fresh(),
     path: post.path,
+    folder: folderOf(post.path),
+    slug: post.path.split('/').pop().slice(0, -3),
     sha: post.sha,
     ...article,
     ...settings(article.meta),
@@ -603,7 +599,12 @@ async function publish() {
   const d = doc.value
   if (d.backupSha) await backups.check(d)
   const sha = await commit(
-    { path: sourcePath(d), sha: d.sha },
+    {
+      path: sourcePath(d),
+      originalPath: d.path,
+      sha: d.sha,
+      board: d.path && d.path === library.value.siteFiles[boardPath]?.path,
+    },
     header(d) + d.body,
     used.value,
   )
@@ -624,6 +625,8 @@ async function publish() {
   }
   if (cleaned) await discard(d.id)
   else success.value += ' 远端备份未能清理，已保留本机记录，请同步确认。'
+  if (selectedFolder.value && d.path && d.folder !== folderOf(d.path))
+    selectedFolder.value = d.folder
   view.value = '文章管理'
   await refresh()
 }
@@ -666,13 +669,22 @@ async function insert(before, after = '', placeholder = '') {
   if (placeholder)
     el.setSelectionRange(a + before.length, a + before.length + selected.length)
 }
+function setMode(name) {
+  mode.value = name
+  if (name === '分屏') showSettings.value = false
+  nextTick(syncScroll)
+}
+async function previewItem(item) {
+  await edit(item)
+  if (view.value === '写作') setMode('分屏')
+}
 function syncScroll() {
-  if (mode.value !== '分栏' || !reader.value) return
-  const el = editor.value,
-    view = reader.value
-  view.scrollTop =
-    (el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight)) *
-    (view.scrollHeight - view.clientHeight)
+  if (mode.value !== '分屏' || !reader.value) return
+  const el = editor.value
+  if (el)
+    reader.value.scrollToRatio(
+      el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight),
+    )
 }
 function continueList(event) {
   const el = editor.value
@@ -838,7 +850,7 @@ function transfer(e) {
       @new-folder="show('新建目录')"
       @create="choose(undefined, selectedFolder)"
       @refresh="run(syncAll)"
-      @preview="previewDraft(saved.find((d) => d.id === $event.id))"
+      @preview="(item) => run(() => previewItem(item))"
       @remove="(item) => run(() => (item.id ? remove(item) : deletePost(item)))"
       @upload="(files) => run(() => upload(files))"
       @use="pickImage"
@@ -889,7 +901,8 @@ function transfer(e) {
                 v-for="[name, icon] in modes"
                 :key="name"
                 :aria-pressed="mode === name"
-                @click="mode = name"
+                @click="setMode(name)"
+                :title="name === '分屏' ? '一半编辑，一半实时预览' : name"
               >
                 <component :is="icon" />{{ name }}
               </button>
@@ -937,7 +950,7 @@ function transfer(e) {
             multiple
             @change="pickBody"
           />
-          <div class="panes">
+          <div class="panes" :class="{ split: mode === '分屏' }">
             <div class="writing" v-show="mode !== '预览'">
               <input
                 class="title"
@@ -957,24 +970,17 @@ function transfer(e) {
                 spellcheck="false"
               ></textarea>
             </div>
-            <article
+            <ArticlePreview
               :key="doc.id"
               ref="reader"
               v-if="mode !== '编辑'"
-              @click.prevent
-            >
-              <h1>{{ articleTitle(doc) }}</h1>
-              <div class="byline">
-                <Folder />{{ doc.folder }} <CalendarDays />{{
-                  doc.createTime.slice(0, 10)
-                }}
-                <span v-for="tag in tagList(doc.tags)" :key="tag" class="tag">{{
-                  tag
-                }}</span>
-              </div>
-              <div class="prose" v-html="preview"></div>
-              <small v-if="!doc.body">输入正文后，这里会实时显示排版。</small>
-            </article>
+              :doc="doc"
+              :posts="library.posts"
+              :image-url="imageUrl"
+              :dark="dark"
+              :split="mode === '分屏'"
+              @ready="syncScroll"
+            />
           </div>
           <div v-if="mode !== '预览'" class="attachments">
             <div class="thumbs" v-if="doc.images.length">
@@ -1001,7 +1007,7 @@ function transfer(e) {
             <div class="spacer"></div>
             <small>{{
               mode === '预览'
-                ? '基础 Markdown 预览'
+                ? 'Plume 正文预览'
                 : '自动保存到本机，点「发布」才会上线'
             }}</small>
           </footer>
@@ -1094,6 +1100,9 @@ function transfer(e) {
         <p v-if="doc.backupSha">
           发布成功后会移除当前远端备份，Git 历史仍会保留公开内容。
         </p>
+        <small v-if="doc.path && doc.path !== sourcePath(doc)"
+          >原文件：{{ doc.path }}（将移除）</small
+        >
         <small>文件：{{ sourcePath(doc) }}</small>
         <small>网址：{{ permalink(doc) }}</small>
         <p class="deploy-hint">

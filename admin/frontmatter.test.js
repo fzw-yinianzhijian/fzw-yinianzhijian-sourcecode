@@ -122,3 +122,22 @@ test('untitled drafts share a daily sequence with existing source files', () => 
     '/blog/Articles/random_draft_20261222_3/',
   )
 })
+
+test('an existing article can change directory and filename independently of its public URL', () => {
+  const d = {
+    ...settings(),
+    path: 'docs/blog/Articles/Old.md',
+    folder: 'Archive/旅行',
+    slug: 'New',
+    title: '茶馆',
+    tags: '',
+    body: '正文',
+    permalink: '/blog/Old/',
+  }
+  assert.equal(validate(d), '')
+  assert.equal(sourcePath(d), 'docs/blog/Archive/旅行/New.md')
+  assert.equal(parse(parseArticle(header(d)).meta).permalink, '/blog/Old/')
+  assert.match(validate(d, [{ path: 'docs/blog/Archive/旅行/new.md' }]), /同名/)
+  assert.ok(validate({ ...d, slug: '../escape' }))
+  assert.ok(validate({ ...d, folder: '../escape' }))
+})

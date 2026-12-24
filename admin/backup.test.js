@@ -61,6 +61,8 @@ test('restore an edit including its original source revision, reject stale write
     ...fields,
     path: 'docs/blog/Articles/Old.md',
     sha: 'published',
+    folder: 'Study',
+    slug: 'Moved',
     images: [{ url: images[0].url, name: '图.png', type: 'image/png' }],
   }
   const blobs = {
@@ -95,6 +97,9 @@ test('restore an edit including its original source revision, reject stale write
   const restored = await cloud.restore(state, state.entries[0])
   assert.equal(restored.body, body)
   assert.equal(restored.sha, 'published')
+  assert.equal(restored.path, meta.path)
+  assert.equal(restored.folder, 'Study')
+  assert.equal(restored.slug, 'Moved')
   assert.equal(restored.backupSha, 'version')
   assert.deepEqual(
     [...new Uint8Array(await restored.images[0].file.arrayBuffer())],
