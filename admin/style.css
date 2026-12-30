@@ -5,28 +5,28 @@
     ui-sans-serif,
     system-ui,
     sans-serif;
-  --bg: #f6f6f7;
-  --panel: white;
-  --text: #3c3c43;
-  --hint: #707079;
-  --line: #e2e2e3;
-  --brand: #437996;
-  --tint: #edf5fa;
-  --faint: #fafafb;
+  --bg: #f7f5eb;
+  --panel: #fffef9;
+  --text: #293e34;
+  --hint: #627064;
+  --line: #e2e5d9;
+  --brand: #30694f;
+  --tint: #e6f1e2;
+  --faint: #f7f8ef;
   --shadow: 0 1px 3px #0001, 0 1px 2px #00000008;
   color: var(--text);
   background: var(--bg);
 }
 .dark {
   color-scheme: dark;
-  --bg: #161618;
-  --panel: #202127;
-  --text: #e2e2e7;
-  --hint: #a7a7b4;
-  --line: #373740;
-  --brand: #91c4df;
-  --tint: #293d4b;
-  --faint: #26272d;
+  --bg: #16231f;
+  --panel: #1c2a26;
+  --text: #f6f1de;
+  --hint: #a3b8a8;
+  --line: #35483f;
+  --brand: #acd9ac;
+  --tint: #2a4638;
+  --faint: #23342c;
 }
 * {
   box-sizing: border-box;
@@ -131,6 +131,7 @@ header a {
   color: inherit;
 }
 .brand {
+  font-family: Georgia, 'Songti SC', serif;
   font-size: 16px;
   font-weight: 600;
   gap: 9px;
@@ -198,12 +199,12 @@ main {
   background: var(--panel);
 }
 .primary {
-  background: #5086a1;
+  background: #33674f;
   color: white;
   border-color: transparent;
 }
 .primary:hover {
-  background: #3b708b;
+  background: #204f3c;
   color: white;
 }
 .workspace {
@@ -563,7 +564,7 @@ input[role='switch']:before {
   border-radius: 50%;
 }
 input[role='switch']:checked {
-  background: #5086a1;
+  background: #33674f;
 }
 input[role='switch']:checked:before {
   left: 18px;
@@ -841,8 +842,15 @@ fieldset {
   gap: 22px;
 }
 .gate .brand {
-  font-size: 17px;
-  color: var(--text);
+  font-size: 21px;
+  color: var(--brand);
+}
+.gate .brand img {
+  width: 34px;
+  height: 34px;
+}
+.gate .signin {
+  border-radius: 18px;
 }
 .signin {
   width: min(435px, 92vw);
@@ -851,7 +859,7 @@ fieldset {
 .signin > img {
   display: block;
   width: 100%;
-  aspect-ratio: 2.55;
+  aspect-ratio: 2.15;
   object-fit: cover;
 }
 .signin form {

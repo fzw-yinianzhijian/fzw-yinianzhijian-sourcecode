@@ -11,9 +11,14 @@ export default defineNavbarConfig([
   { text: '博客', link: '/blog/' },
   { text: '标签', link: '/blog/tags/' },
   { text: '归档', link: '/blog/archives/' },
-  { text: '写作', link: '/admin/', target: '_self' },
   {
     text: '笔记',
-    items: [{ text: '示例', link: '/demo/README.md' }]
+    items: [
+      { text: '每日茶水单', link: '/blog/Drinks/Daily_tea_list_board/' },
+      { text: '早些时候', link: '/blog/Memory/Past_memories/' },
+      { text: '闲书与抄写', link: '/blog/Articles/Reading_clips/' },
+      { text: '茶馆地图', link: '/demo/' },
+    ],
   },
+  { text: '写作', link: '/admin/', target: '_self' },
 ])

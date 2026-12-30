@@ -1,0 +1,88 @@
+:root {
+  --tea-serif:
+    Georgia, 'Songti SC', 'Noto Serif CJK SC', 'Noto Serif SC', 'STSong',
+    SimSun, serif;
+  --tea-brush: 'Ma Shan Zheng', 'Kaiti SC', KaiTi, var(--tea-serif);
+  --tea-ink: #214d40;
+  --tea-rust: #a1502e;
+  --tea-letter: #fbf2dd;
+  --vp-c-brand-1: #2f6b52;
+  --vp-c-brand-2: #468063;
+  --vp-c-brand-3: #397559;
+  --vp-c-brand-soft: #659e7022;
+  --vp-c-bg: #fffdf7;
+  --vp-c-bg-alt: #f6f4e9;
+  --vp-c-bg-elv: #fffef9;
+  --vp-c-bg-soft: #f2f4e8;
+  --vp-c-text-1: #293e34;
+  --vp-c-text-2: #536356;
+  --vp-c-text-3: #697466;
+  --vp-c-divider: #66755b30;
+  --vp-c-gutter: #67775826;
+  --vp-nav-bg-color: #fffdf6f7;
+  --vp-nav-logo-height: 40px;
+}
+html[data-theme='dark'] {
+  --tea-ink: #e2eed3;
+  --tea-rust: #ffb47a;
+  --tea-letter: #343829;
+  --vp-c-brand-1: #acd9ac;
+  --vp-c-brand-2: #81bd96;
+  --vp-c-brand-3: #508e70;
+  --vp-c-brand-soft: #9cd19a20;
+  --vp-c-bg: #1c2a26;
+  --vp-c-bg-alt: #16231f;
+  --vp-c-bg-elv: #25342d;
+  --vp-c-bg-soft: #283b31;
+  --vp-c-text-1: #f6f1de;
+  --vp-c-text-2: #ccdac6;
+  --vp-c-text-3: #a3b8a8;
+  --vp-c-divider: #a8bf9f3d;
+  --vp-c-gutter: #a8bf9f29;
+  --vp-nav-bg-color: #1c2a26f7;
+}
+::selection {
+  background: #ffbe4c55;
+}
+.vp-doc-title .page-title,
+.vp-doc :is(h1, h2, h3) {
+  color: var(--tea-ink);
+}
+.vp-doc,
+.vp-doc-title {
+  overflow-wrap: anywhere;
+}
+:is(.vp-doc-meta, .vp-post-item, .vp-tags) .tag {
+  --vp-tag-color: var(--vp-c-brand-1);
+  --vp-tag-bg: var(--vp-c-brand-soft);
+  --vp-tag-hover-color: var(--vp-c-brand-1);
+}
+.vp-doc :is(p, ul, ol) {
+  line-height: 1.95;
+}
+.vp-doc p img {
+  border-radius: 10px;
+}
+.vp-doc .vp-link-card {
+  background: var(--vp-c-bg-elv);
+  border-radius: 12px;
+}
+.vp-doc .hint-container.note {
+  --hint-c-bg: var(--vp-c-bg-soft);
+  background: var(--vp-c-bg-soft);
+}
+.vp-doc .footnotes {
+  padding-inline: 16px;
+  background: var(--vp-c-bg-soft);
+  opacity: 1;
+}
+.vp-doc-title .page-title,
+.vp-doc :is(h1, h2, h3, h4) {
+  font-family: var(--tea-serif);
+}
+/* Keep wide tables scrollable without moving the entire page or the preview. */
+.vp-doc table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}

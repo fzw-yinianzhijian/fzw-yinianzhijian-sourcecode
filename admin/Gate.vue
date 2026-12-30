@@ -54,7 +54,10 @@ window.addEventListener('pageshow', (e) => {
       ><img :src="'/additionfile/avatar.jpg'" alt="" />YNZJ's teahouse</a
     >
     <div class="card signin">
-      <img :src="'/additionfile/intro-board.png'" alt="茶馆公告板" />
+      <img
+        :src="'/additionfile/teahouse/morning.webp'"
+        alt="旅人在茶馆窗边看地图"
+      />
       <form @submit.prevent="login()">
         <h1>茶馆后台</h1>
         <p>管理文章、草稿和图片</p>

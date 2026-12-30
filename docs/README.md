@@ -2,20 +2,22 @@
 home: true
 config:
   - type: banner
-    banner: /additionfile/background.png
+    banner: /additionfile/teahouse/morning.webp
     bannerMask:
-      light: 0.1
+      light: 0
       dark: 0.3
     hero:
-      name: 这里
+      name: 一念之间
       tagline: 茶馆
-      text: 对.. 来了坐吧 看看故事
+      text: |-
+        走了这么远，坐下来喝杯茶吧。
+        摊开地图，慢慢想下一站。
       actions:
-        - text: "Come in "
+        - text: 进来坐坐
           link: /blog/
+          theme: brand
+        - text: 关于茶馆
+          link: /blog/Intro/
           theme: alt
-        # -
-        #   text: Github
-        #   link: https://github.com/pengzhanbo
-        #   theme: alt
+  - type: TeaShelf
 ---

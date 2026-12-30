@@ -2,6 +2,7 @@
 import { computed, ref, shallowRef, watch, watchEffect, nextTick } from 'vue'
 import DOMPurify from 'dompurify'
 import themeCss from 'virtual:plume-preview-css'
+import siteCss from '../docs/.vuepress/theme/styles/reading.css?inline'
 import { articleTitle, tagList, header } from './frontmatter.js'
 import { renderPreview, enableMath } from './preview.js'
 
@@ -34,10 +35,10 @@ function init(event) {
   const style = frame.createElement('style')
   style.textContent =
     themeCss +
+    siteCss +
     `
     body { min-width:0; overflow-wrap:anywhere }
     #app { max-width: 784px; margin:auto; padding:26px 24px 48px }
-    .vp-doc-meta .tag { --vp-tag-color:var(--vp-c-brand-1); --vp-tag-bg:var(--vp-c-brand-soft) }
     @media (max-width:540px) { #app { padding-top:16px } }
     @media (max-height:320px) {
       #app.split { padding: 10px 16px 24px }

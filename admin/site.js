@@ -35,6 +35,7 @@ export function siteValues(files) {
     tagline: banner.hero.tagline,
     text: banner.hero.text,
     button: banner.hero.actions[0].text,
+    secondaryButton: banner.hero.actions[1]?.text,
   }
 }
 
@@ -62,6 +63,8 @@ export function siteChanges(files, values) {
     text: ['hero', 'text'],
     button: ['hero', 'actions', 0, 'text'],
   }
+  if (before.secondaryButton != null)
+    homeFields.secondaryButton = ['hero', 'actions', 1, 'text']
   if (Object.keys(homeFields).some(changed)) {
     const { meta, body } = markdown(files[homePath].raw)
     const path = bannerIndex(meta)

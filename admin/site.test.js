@@ -33,8 +33,9 @@ test('updating the welcome page preserves the banner mask, destination and other
   const updated = {
     ...original,
     button: '进来',
+    secondaryButton: '认识茶馆',
     heading: '一杯茶',
-    text: '这里: 有茶',
+    text: '这里: 有茶\n请坐一坐。',
     banner: '/additionfile/January.png',
   }
   const [change] = siteChanges(files, updated)
@@ -44,6 +45,7 @@ test('updating the welcome page preserves the banner mask, destination and other
   const section = before.config.find((item) => item.type === 'banner')
   section.banner = updated.banner
   section.hero.actions[0].text = updated.button
+  section.hero.actions[1].text = updated.secondaryButton
   section.hero.name = updated.heading
   section.hero.text = updated.text
   assert.deepEqual(after, before)

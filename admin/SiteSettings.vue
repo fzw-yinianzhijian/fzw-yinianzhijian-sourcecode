@@ -100,6 +100,7 @@ async function publish() {
   if (
     !form.value.name.trim() ||
     !form.value.button.trim() ||
+    (original.secondaryButton != null && !form.value.secondaryButton.trim()) ||
     (original.boardTitle && !form.value.boardTitle.trim())
   ) {
     error.value = '请填写个人卡片名称、公告板标题和欢迎页按钮文字。'
@@ -185,6 +186,7 @@ async function publish() {
             <h3>{{ form.tagline }}</h3>
             <p>{{ form.text }}</p>
             <span>{{ form.button }}</span>
+            <u v-if="form.secondaryButton">{{ form.secondaryButton }}</u>
           </div>
         </div>
       </div>
@@ -243,8 +245,13 @@ async function publish() {
         <template v-else>
           <label>主标题<input v-model="form.heading" /></label>
           <label>副标题<input v-model="form.tagline" /></label>
-          <label>欢迎语<input v-model="form.text" /></label>
+          <label
+            >欢迎语<textarea v-model="form.text" rows="2"></textarea>
+          </label>
           <label>进入博客的按钮文字<input v-model="form.button" /></label>
+          <label v-if="original.secondaryButton != null">
+            第二个按钮文字<input v-model="form.secondaryButton" />
+          </label>
         </template>
       </fieldset>
     </div>
@@ -409,15 +416,25 @@ textarea:focus {
 .bio p {
   white-space: pre-line;
 }
+@font-face {
+  font-family: 'Ma Shan Zheng';
+  src: url('../docs/.vuepress/public/additionfile/teahouse/ma-shan-zheng.woff2')
+    format('woff2');
+  font-display: swap;
+}
 .welcome {
   position: relative;
   isolation: isolate;
-  min-height: 370px;
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  aspect-ratio: 2;
+  min-height: 245px;
   border-radius: 10px;
   overflow: hidden;
-  padding: 52px 9%;
-  color: white;
-  background: #333;
+  padding: 24px 8%;
+  color: #214d40;
+  background: #fff8eb;
   overflow-wrap: anywhere;
 }
 .welcome img {
@@ -426,34 +443,55 @@ textarea:focus {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0.85;
   z-index: -1;
 }
 .welcome div {
-  text-shadow: 0 1px 6px #2229;
+  width: 54%;
+  text-shadow: 0 1px 3px #fff9e9;
 }
-.welcome strong {
-  font-size: 52px;
+.welcome strong,
+.welcome h3 {
+  font:
+    400 clamp(28px, 7cqw, 62px)/1.3 'Ma Shan Zheng',
+    'Kaiti SC',
+    serif;
+  vertical-align: middle;
 }
 .welcome h3 {
-  font-size: 20px;
-  margin: 8px 0;
-}
-.welcome h3:before {
-  content: '';
-  width: 52px;
   display: inline-block;
-  border-top: 1px solid;
-  margin: 0 12px 6px 0;
+  margin-left: 0.5em;
+  padding: 0.25em 0.1em;
+  writing-mode: vertical-rl;
+  color: #fff9ea;
+  background: #ae4f36;
+  border-radius: 3px;
+  transform: rotate(3deg);
+  text-shadow: none;
+  font-size: clamp(12px, 1.8cqw, 22px);
+}
+.welcome p {
+  font:
+    500 clamp(12px, 2cqw, 16px)/1.9 'Songti SC',
+    serif;
+  white-space: pre-line;
+  margin: 1em 0;
 }
 .welcome span {
   display: inline-block;
   border-radius: 22px;
-  color: #333;
-  background: #f6f6f7;
+  color: #fffdf2;
+  background: #296149;
   text-shadow: none;
-  padding: 8px 20px;
-  margin-top: 22px;
+  padding: 7px 16px;
+  font-size: clamp(12px, 1.6cqw, 16px);
+}
+.welcome span::after {
+  content: ' →';
+}
+.welcome u {
+  margin-left: 1em;
+  font-size: clamp(12px, 1.6cqw, 16px);
+  text-underline-offset: 4px;
 }
 dialog {
   width: min(780px, 94vw);
@@ -480,11 +518,22 @@ dialog {
     font-size: 13px;
   }
   .welcome {
-    min-height: 245px;
-    padding: 24px;
+    display: block;
+    aspect-ratio: auto;
+    padding: 26px 8px 56vw;
+    text-align: center;
+  }
+  .welcome div {
+    width: 100%;
+  }
+  .welcome img {
+    top: auto;
+    height: 60vw;
+    object-position: right;
+    mask-image: linear-gradient(transparent, black 23%);
   }
   .welcome strong {
-    font-size: 35px;
+    font-size: 10cqw;
   }
 }
 </style>
